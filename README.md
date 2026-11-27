@@ -10,6 +10,24 @@ huấn luyện 3 mô hình (NB, Linear SVM, Logistic Regression) trên dữ li�
 chủ đề phàn nàn (NMF) → dự báo chỉ số hài lòng (ETS) → gắn mức rủi ro từng sản phẩm, kèm kiểm tra ngược quy tắc.
 Dashboard 9 tab đọc kết quả thật qua 20 API.
 
+**Giá trị cho doanh nghiệp:** biến hàng trăm nghìn đánh giá thành 4 câu trả lời cho bộ phận chăm sóc khách hàng, quản lý ngành
+hàng và chất lượng: *khách đang hài lòng đến đâu và xu hướng thế nào* (chỉ số 0–100, dự báo 12 tháng), *sản phẩm nào cần xử lý
+trước* (mức rủi ro theo quy tắc minh bạch, cập nhật theo 3 tháng gần nhất), *khách phàn nàn về điều gì* (9 chủ đề kèm đánh giá
+mẫu) và *nên làm gì* (trợ lý AI đề xuất nguyên nhân – giải pháp, mỗi ý dẫn mã đánh giá làm bằng chứng). Kết quả trên toàn bộ
+Amazon Fine Food Reviews (568.454 dòng gốc → 393.890 đánh giá sạch, 67.612 sản phẩm, 10/1999 – 10/2012):
+
+| Chỉ số | Giá trị | Ý nghĩa |
+|---|---|---|
+| Chỉ số hài lòng | 79,48 / 100 (điểm TB 4,18 sao, 14,5 % tiêu cực) | giảm dần: 84,7 (năm 2007) → 77,6 (9 tháng đầu 2012) |
+| Dự báo tháng 10/2012 | 77,4 (khoảng tin cậy 95 %: 75,6 – 79,2) | ETS sai số 0,61 điểm, thấp hơn 2,5 lần mô hình ngây thơ (1,50) |
+| Sản phẩm rủi ro Cao | 39 / 211 sản phẩm đủ dữ liệu xếp mức | kiểm tra ngược: 3 tháng sau nhóm Cao vẫn có 27,4 % đánh giá tiêu cực, gấp 2,3 lần nhóm Thấp (12,2 %) |
+| Phân loại cảm xúc | F1-macro 0,712 (tiêu cực: F1 0,772) trên 20.000 đánh giá kiểm tra | Logistic Regression, giải thích được bằng từ khóa |
+| Chủ đề phàn nàn | 9 chủ đề cho 57.103 đánh giá 1–2 sao | lớn nhất: hương vị – mùi – kết cấu (20,1 %), hàng cũ – hết hạn – bao bì hỏng (20,0 %), thức ăn thú cưng (14,0 %) |
+| Trợ lý AI (Gemini) | 48 phân tích, 198 nguyên nhân, 695/695 mã bằng chứng hợp lệ | chạy được cả khi không có mạng (đọc kết quả đã lưu) |
+
+Mọi con số trên được đối chiếu độc lập ngày 27/11/2026 (`scripts/data_audit.py`, 40/40 kiểm tra đạt) –
+xem `docs/test_report/buoi10_kiem_tra_cuoi/`.
+
 ## 0. Chạy nhanh bằng gói nộp kèm (khuyên dùng – từ bản 1.5.1)
 Gói `FoodReview_Insight_v1.5.1.zip` có sẵn giao diện đã dựng (`frontend/dist`), bộ mẫu 100.000 đánh giá và bộ kết quả demo
 (`demo_data/`: toàn bộ Reviews.csv đã xử lý, mô hình, kết quả trợ lý AI Gemini chạy ngày 07/11). Chỉ cần Python 3.11:
@@ -45,7 +63,7 @@ pip install -r backend/requirements-dev.txt
 uvicorn backend.main:app --port 8000                        # chạy từ thư mục gốc dự án
 cd frontend && npm ci && npm run dev                        # cửa sổ thứ hai → http://localhost:5173
 ```
-Mở http://localhost:5173 → chọn “Mẫu 100.000 đánh giá” (≈ 2–3 phút) hoặc “Toàn bộ Reviews.csv” (≈ 3–4 phút),
+Mở http://localhost:5173 → chọn “Mẫu 100.000 đánh giá” (≈ 2–3 phút) hoặc “Toàn bộ Reviews.csv” (≈ 4–5 phút),
 hoặc kéo thả file CSV của bạn. Kết quả lưu ở `backend/data/processed`, `backend/models`, `backend/cache` và được nạp lại
 khi khởi động máy chủ, nên lần sau mở ứng dụng vào thẳng dashboard.
 
@@ -126,6 +144,15 @@ báo theo sản phẩm, độ nâng (lift) của quy tắc cảnh báo, độ ph
 kiểm thử cho 14 yêu cầu chức năng mức Must, so mỗi kết quả với phép tính độc lập bằng pandas và ghi biên bản vào
 `docs/test_report/acceptance_<sample|full>_<ngày>.md`.
 
+**Đối chiếu số liệu độc lập và kiểm tra giao diện (buổi 10)** – khi backend đang chạy:
+```bash
+python scripts/data_audit.py --base http://localhost:8000 --work backend   # hoặc --work <FRI_WORK_DIR> → data_audit_*.md
+NODE_PATH=$(npm root -g) node scripts/ui_check.js http://localhost:8000      # cần playwright cài toàn cục
+```
+`data_audit.py` tính lại 40 con số/quy tắc bằng pandas trực tiếp từ tệp đã xử lý – không gọi mã backend – rồi so với API: dữ liệu
+sạch đúng R1–R9, KPI, phân bố sao, chuỗi tháng, chỉ số hài lòng, chuỗi dự báo và mô hình ngây thơ, mức rủi ro từng sản phẩm, chủ đề,
+F1/MAE từ `predictions.csv`, mã bằng chứng của trợ lý AI. `ui_check.js` mở dashboard bằng Chromium, đi hết 9 tab và 10 thao tác chính.
+
 ## 7. Cấu trúc thư mục
 ```
 run_app.py · chay_ung_dung.bat|.command|.sh · khoi_phuc_demo.bat|.command · HUONG_DAN_CAI_DAT.md   (bản đóng gói 1.5.1)
@@ -137,7 +164,7 @@ frontend/  React 18 + Vite 5 + Tailwind 3 + Recharts · src/api/client.js ánh x
 notebooks/ 01_eda · 02_model_baseline · 03_topic_baseline · 04_forecast_baseline · 05_risk_rule · 06_topic_e_t2 (+ figures/, outputs/)
 docs/      openapi.json · schema_sqlite.sql · erd.png · wireframes/ · screens/ · test_report/ (biên bản kiểm thử) · demo/ (kịch bản demo) · ai_batch/
 scripts/   make_sample.py · export_openapi.py · acceptance_test.py · run_ai_batch.py · nfr10_score.py · smoke_test.py · integration_check.py
-           evaluate_models.py · behavior_check.py (buổi 8)
+           evaluate_models.py · behavior_check.py (buổi 8) · data_audit.py · ui_check.js (buổi 10)
 .github/   workflows/ci.yml (pytest + build) · pull_request_template.md (danh sách kiểm tra DoD)
 ```
 
@@ -169,6 +196,10 @@ Hợp đồng API giữ nguyên 1.5.0 (không đổi API nào); bản 1.5.1 ch�
   `/redoc`. Cả hai có ca hồi quy trong `test_packaging.py`.
 - **Chưa kiểm chứng trên máy thật:** file `.bat` (Windows) và `.command` (macOS) – máy kiểm thử là Linux; nhóm chạy thử và đo
   NFR-08 trên máy thành viên trước buổi 10.
+- **Kiểm tra cuối trước bảo vệ (27/11, không đổi mã ứng dụng):** bản sao mới tải từ GitHub – `pytest` 128/128, dựng giao diện,
+  chạy lại pipeline từ tệp gốc; đối chiếu số liệu độc lập 40/40 (bộ đầy đủ) và 39/39 (bộ mẫu); chạy thử 27/27, tích hợp 17/17 và
+  kiểm tra giao diện 20/20 bước trên cả hai bộ. Ghi nhận hạn chế L12: R5 bỏ trùng trên nội dung gốc nên còn 310 bản (0,08 %) chỉ khác
+  nhau ở khoảng trắng/thẻ HTML (chỉ số hài lòng 79,48 → 79,49 nếu bỏ) – biên bản trong `docs/test_report/buoi10_kiem_tra_cuoi/`.
 
 ## 10. Thay đổi phiên bản 1.5.0 (buổi 8 – kiểm thử và tinh chỉnh)
 Nhóm kiểm thử ngoài luồng chính: 22 ca TC8, 22 file dữ liệu “xấu” (D01–D22), 40 lời gọi API với tham số biên/sai, 23 câu kiểm thử
