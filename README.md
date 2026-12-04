@@ -200,6 +200,9 @@ Hợp đồng API giữ nguyên 1.5.0 (không đổi API nào); bản 1.5.1 ch�
   chạy lại pipeline từ tệp gốc; đối chiếu số liệu độc lập 40/40 (bộ đầy đủ) và 39/39 (bộ mẫu); chạy thử 27/27, tích hợp 17/17 và
   kiểm tra giao diện 20/20 bước trên cả hai bộ. Ghi nhận hạn chế L12: R5 bỏ trùng trên nội dung gốc nên còn 310 bản (0,08 %) chỉ khác
   nhau ở khoảng trắng/thẻ HTML (chỉ số hài lòng 79,48 → 79,49 nếu bỏ) – biên bản trong `docs/test_report/buoi10_kiem_tra_cuoi/`.
+- **NFR-10, NFR-08 (04/12):** hai người chấm độc lập 128 nguyên nhân của 30 kết quả Gemini – khớp 100 %, κ = 1,0 (đạt ngưỡng
+  ≥ 80 %, κ ≥ 0,6); cài từ mã nguồn GitHub trên máy của nhóm (Linux arm64 trên MacBook Pro): tải mã 2,3 giây, cài đặt 73,5 giây,
+  sẵn sàng 3,6 giây – tổng 1,3 phút ≤ 15 phút. Biên bản `docs/test_report/buoi10_kiem_tra_cuoi/nfr08_nfr10_20261204.md`.
 
 ## 10. Thay đổi phiên bản 1.5.0 (buổi 8 – kiểm thử và tinh chỉnh)
 Nhóm kiểm thử ngoài luồng chính: 22 ca TC8, 22 file dữ liệu “xấu” (D01–D22), 40 lời gọi API với tham số biên/sai, 23 câu kiểm thử
