@@ -10,6 +10,36 @@ huấn luyện 3 mô hình (NB, Linear SVM, Logistic Regression) trên dữ li�
 chủ đề phàn nàn (NMF) → dự báo chỉ số hài lòng (ETS) → gắn mức rủi ro từng sản phẩm, kèm kiểm tra ngược quy tắc.
 Dashboard 9 tab đọc kết quả thật qua 20 API.
 
+**Giá trị cho doanh nghiệp:** biến hàng trăm nghìn đánh giá thành 4 câu trả lời cho bộ phận chăm sóc khách hàng, quản lý ngành
+hàng và chất lượng: *khách đang hài lòng đến đâu và xu hướng thế nào* (chỉ số 0–100, dự báo 12 tháng), *sản phẩm nào cần xử lý
+trước* (mức rủi ro theo quy tắc minh bạch, cập nhật theo 3 tháng gần nhất), *khách phàn nàn về điều gì* (9 chủ đề kèm đánh giá
+mẫu) và *nên làm gì* (trợ lý AI đề xuất nguyên nhân – giải pháp, mỗi ý dẫn mã đánh giá làm bằng chứng). Kết quả trên toàn bộ
+Amazon Fine Food Reviews (568.454 dòng gốc → 393.890 đánh giá sạch, 67.612 sản phẩm, 10/1999 – 10/2012):
+
+| Chỉ số | Giá trị | Ý nghĩa |
+|---|---|---|
+| Chỉ số hài lòng | 79,48 / 100 (điểm TB 4,18 sao, 14,5 % tiêu cực) | giảm dần: 84,7 (năm 2007) → 77,6 (9 tháng đầu 2012) |
+| Dự báo tháng 10/2012 | 77,4 (khoảng tin cậy 95 %: 75,6 – 79,2) | ETS sai số 0,61 điểm, thấp hơn 2,5 lần mô hình ngây thơ (1,50) |
+| Sản phẩm rủi ro Cao | 39 / 211 sản phẩm đủ dữ liệu xếp mức | kiểm tra ngược: 3 tháng sau nhóm Cao vẫn có 27,4 % đánh giá tiêu cực, gấp 2,3 lần nhóm Thấp (12,2 %) |
+| Phân loại cảm xúc | F1-macro 0,712 (tiêu cực: F1 0,772) trên 20.000 đánh giá kiểm tra | Logistic Regression, giải thích được bằng từ khóa |
+| Chủ đề phàn nàn | 9 chủ đề cho 57.103 đánh giá 1–2 sao | lớn nhất: hương vị – mùi – kết cấu (20,1 %), hàng cũ – hết hạn – bao bì hỏng (20,0 %), thức ăn thú cưng (14,0 %) |
+| Trợ lý AI (Gemini) | 48 phân tích, 198 nguyên nhân, 695/695 mã bằng chứng hợp lệ | chạy được cả khi không có mạng (đọc kết quả đã lưu) |
+
+Mọi con số trên được đối chiếu độc lập ngày 27/11/2026 (`scripts/data_audit.py`, 40/40 kiểm tra đạt) –
+xem `docs/test_report/buoi10_kiem_tra_cuoi/`.
+
+## 0. Chạy nhanh bằng gói nộp kèm (khuyên dùng – từ bản 1.5.1)
+Gói `FoodReview_Insight_v1.5.1.zip` có sẵn giao diện đã dựng (`frontend/dist`), bộ mẫu 100.000 đánh giá và bộ kết quả demo
+(`demo_data/`: toàn bộ Reviews.csv đã xử lý, mô hình, kết quả trợ lý AI Gemini chạy ngày 07/11). Chỉ cần Python 3.11:
+1. Giải nén → nhấp đúp `chay_ung_dung.bat` (Windows) / `chay_ung_dung.command` (macOS) hoặc chạy `./chay_ung_dung.sh` (Linux).
+2. Lần đầu script tự tạo `.venv`, cài `backend/requirements.txt` (tải khoảng 140 MB), chép bộ kết quả demo vào `backend/`;
+   khi cửa sổ báo “Sẵn sàng … http://localhost:8000” thì trình duyệt tự mở dashboard. Lần sau mở được sau khoảng 10 giây.
+3. Giao diện và API chạy chung một cổng (`http://localhost:8000`, tài liệu API ở `/docs`) – không cần Node.js, không cần mạng
+   sau lần cài đầu, không cần khóa Gemini (trợ lý AI đọc kết quả đã lưu, chatbot trả lời theo quy tắc).
+
+Hướng dẫn cho người không lập trình, cách khôi phục bộ kết quả demo và xử lý sự cố: `HUONG_DAN_CAI_DAT.md`.
+Chạy từ mã nguồn trên GitHub (không có `demo_data/`): làm mục 1 rồi `python run_app.py` – script tự dựng giao diện nếu máy có Node.js.
+
 ## 1. Chuẩn bị (≈ 10 phút)
 1. Cài Python 3.11, Node.js 22 LTS (hoặc Docker Desktop).
 2. **Dữ liệu** (không đưa lên GitHub vì dung lượng lớn – xem `.gitignore`): tải `Reviews.csv` từ Kaggle (Amazon Fine Food Reviews,
@@ -33,9 +63,12 @@ pip install -r backend/requirements-dev.txt
 uvicorn backend.main:app --port 8000                        # chạy từ thư mục gốc dự án
 cd frontend && npm ci && npm run dev                        # cửa sổ thứ hai → http://localhost:5173
 ```
-Mở http://localhost:5173 → chọn “Mẫu 100.000 đánh giá” (≈ 2–3 phút) hoặc “Toàn bộ Reviews.csv” (≈ 3–4 phút),
+Mở http://localhost:5173 → chọn “Mẫu 100.000 đánh giá” (≈ 2–3 phút) hoặc “Toàn bộ Reviews.csv” (≈ 4–5 phút),
 hoặc kéo thả file CSV của bạn. Kết quả lưu ở `backend/data/processed`, `backend/models`, `backend/cache` và được nạp lại
 khi khởi động máy chủ, nên lần sau mở ứng dụng vào thẳng dashboard.
+
+Hoặc một lệnh, một cổng (bản 1.5.1): `python run_app.py` – tạo `.venv`, cài thư viện, dựng giao diện (`npm run build`) nếu
+chưa có, rồi chạy giao diện + API ở http://localhost:8000 (xem mục 0).
 
 Cũng có thể gọi API trực tiếp: `curl -X POST "http://localhost:8000/api/data/sample?kind=full"` rồi theo dõi
 `GET /api/jobs/{job_id}`.
@@ -66,7 +99,7 @@ Thứ tự bắt buộc: 01 (tạo `reviews_clean.csv`) → 02, 03, 04, 05; 06 (
 ```bash
 pytest backend/tests -q
 ```
-121 ca kiểm thử (10 tệp) chạy trên dữ liệu tổng hợp (`backend/tests/synth.py`) trong thư mục tạm, không ghi đè dữ liệu thật
+128 ca kiểm thử (11 tệp) chạy trên dữ liệu tổng hợp (`backend/tests/synth.py`) trong thư mục tạm, không ghi đè dữ liệu thật
 (`pytest.ini` ở thư mục gốc đã khai báo `pythonpath = .` nên chạy thẳng lệnh trên, không cần cài gói):
 đủ 20 API, định dạng lỗi, quy tắc làm sạch R1–R9 trên file có lỗi (UserId trống, Score sai, Text rỗng, bản ghi trùng),
 pipeline 7 bước, mọi API trả dữ liệu đúng lược đồ, kiểm tra theo thời gian (giai đoạn học trước giai đoạn kiểm tra),
@@ -85,6 +118,9 @@ Từ bản 1.5.0 thêm 41 ca kiểm thử hồi quy cho các lỗi tìm được
 `test_upload_robustness.py` (dấu phân cách `;` tab `|`, bảng mã cp1252, BOM, tháng 13, tải file khi đang có job), `test_predict_robustness.py` (văn bản
 không có từ nào mô hình biết, đếm từ sau khi bỏ HTML, cờ độ tin cậy thấp), `test_frontend_robustness.py` (giao diện hiển thị
 cảnh báo kiểm tra file, bộ đếm từ khớp máy chủ).
+Bản 1.5.1 thêm `test_packaging.py` (7 ca): backend phục vụ giao diện đã dựng ở cùng cổng mà không che `/api`, `/docs`, API không
+có vẫn trả 404 dạng JSON, không đọc được tệp ngoài `frontend/dist`, file chạy `.bat` xuống dòng CRLF và chỉ dùng ký tự ASCII,
+`run_app.py` bỏ qua cổng đang bận nhưng dùng lại được cổng vừa tắt, trang `/docs` không tải gì từ Internet.
 Kiểm thử không bao giờ dùng khóa thật trong `backend/.env` (conftest đặt khóa rỗng trước khi nạp ứng dụng).
 CI trên GitHub (`.github/workflows/ci.yml`) chạy lại `pytest` và `npm run build` mỗi lần mở pull request vào `main`.
 
@@ -108,16 +144,27 @@ báo theo sản phẩm, độ nâng (lift) của quy tắc cảnh báo, độ ph
 kiểm thử cho 14 yêu cầu chức năng mức Must, so mỗi kết quả với phép tính độc lập bằng pandas và ghi biên bản vào
 `docs/test_report/acceptance_<sample|full>_<ngày>.md`.
 
+**Đối chiếu số liệu độc lập và kiểm tra giao diện (buổi 10)** – khi backend đang chạy:
+```bash
+python scripts/data_audit.py --base http://localhost:8000 --work backend   # hoặc --work <FRI_WORK_DIR> → data_audit_*.md
+NODE_PATH=$(npm root -g) node scripts/ui_check.js http://localhost:8000      # cần playwright cài toàn cục
+```
+`data_audit.py` tính lại 40 con số/quy tắc bằng pandas trực tiếp từ tệp đã xử lý – không gọi mã backend – rồi so với API: dữ liệu
+sạch đúng R1–R9, KPI, phân bố sao, chuỗi tháng, chỉ số hài lòng, chuỗi dự báo và mô hình ngây thơ, mức rủi ro từng sản phẩm, chủ đề,
+F1/MAE từ `predictions.csv`, mã bằng chứng của trợ lý AI. `ui_check.js` mở dashboard bằng Chromium, đi hết 9 tab và 10 thao tác chính.
+
 ## 7. Cấu trúc thư mục
 ```
-backend/   main.py · core/ (config, state, deps, errors) · routers/ (7 router, 20 API) · schemas/api.py (hợp đồng API 1.5.0)
+run_app.py · chay_ung_dung.bat|.command|.sh · khoi_phuc_demo.bat|.command · HUONG_DAN_CAI_DAT.md   (bản đóng gói 1.5.1)
+demo_data/ processed · models · cache – bộ kết quả demo, chỉ có trong gói zip (không đưa lên GitHub)
+backend/   main.py · core/ (config, state, deps, errors, frontend) · routers/ (7 router, 20 API) · schemas/api.py (hợp đồng API 1.5.0)
            services/ data · eda · model · topic · forecast · alert · ai · report · pipeline
            data/ (raw, sample, processed) · models/ · cache/ · tests/
 frontend/  React 18 + Vite 5 + Tailwind 3 + Recharts · src/api/client.js ánh xạ 20 API · src/tabs/ (9 tab)
 notebooks/ 01_eda · 02_model_baseline · 03_topic_baseline · 04_forecast_baseline · 05_risk_rule · 06_topic_e_t2 (+ figures/, outputs/)
 docs/      openapi.json · schema_sqlite.sql · erd.png · wireframes/ · screens/ · test_report/ (biên bản kiểm thử) · demo/ (kịch bản demo) · ai_batch/
 scripts/   make_sample.py · export_openapi.py · acceptance_test.py · run_ai_batch.py · nfr10_score.py · smoke_test.py · integration_check.py
-           evaluate_models.py · behavior_check.py (buổi 8)
+           evaluate_models.py · behavior_check.py (buổi 8) · data_audit.py · ui_check.js (buổi 10)
 .github/   workflows/ci.yml (pytest + build) · pull_request_template.md (danh sách kiểm tra DoD)
 ```
 
@@ -129,7 +176,32 @@ xanh; không đưa `backend/.env`, dữ liệu gốc, mô hình đã huấn luy�
 Sơ đồ trong tài liệu thiết kế: `python docs/diagrams/erd_build.py` (ERD) và
 `mmdc -i docs/diagrams/seq_upload.mmd -o docs/seq_upload.png -c docs/diagrams/mmd_config.json -s 2` (tương tự cho seq_predict).
 
-## 9. Thay đổi phiên bản 1.5.0 (buổi 8 – kiểm thử và tinh chỉnh)
+## 9. Thay đổi phiên bản 1.5.1 (buổi 9 – triển khai, đóng gói chạy độc lập)
+Hợp đồng API giữ nguyên 1.5.0 (không đổi API nào); bản 1.5.1 chỉ thay cách cài đặt và chạy để demo không phụ thuộc máy lập trình.
+- **Một cổng, không cần Node.js khi chạy:** có `frontend/dist` thì backend phục vụ luôn giao diện (`backend/core/frontend.py`) –
+  `/api`, `/docs` giữ nguyên, API không có vẫn trả 404 JSON, không đọc được tệp ngoài `dist`. Chế độ phát triển cũ (Vite 5173) và
+  Docker Compose không đổi.
+- **Một lần nhấp đúp:** `run_app.py` + `chay_ung_dung.bat|.command|.sh` kiểm tra Python 3.10–3.12, tạo `.venv`, cài thư viện (ghi dấu
+  theo mã băm requirements), dựng giao diện nếu thiếu, chép bộ kết quả demo ở lần đầu, chọn cổng trống, chờ `/api/health` rồi mở
+  trình duyệt; `khoi_phuc_demo.*` đưa ứng dụng về bộ dữ liệu demo. Hướng dẫn cho người không lập trình: `HUONG_DAN_CAI_DAT.md`.
+- **Gói nộp kèm** `FoodReview_Insight_v1.5.1.zip` (134 MB): mã nguồn, `frontend/dist`, bộ mẫu 100.000 dòng, `demo_data/`
+  (toàn bộ Reviews.csv đã xử lý – phiên bản dữ liệu `3f6b35ee`, mô hình, 48 kết quả Gemini ngày 07/11); không có `backend/.env`.
+- **Kiểm thử trên môi trường sạch** (21/11, Linux 2 CPU, Python 3.11, giải nén mới, `.venv` mới, không dùng bộ đệm pip): cài đặt
+  25 – 104 giây ở 4 lần đo (phụ thuộc mạng, tải khoảng 140 MB thư viện), sẵn sàng sau 10 giây mỗi lần mở, ứng dụng dùng khoảng
+  0,75 GB RAM. Gọi qua đúng cổng 8000: chạy thử 27/27 API, kiểm tra tích hợp 17/17 chỉ số, kiểm thử chấp nhận 14/14 FR Must
+  (job bộ mẫu 160,9 giây) – biên bản trong `docs/test_report/buoi9_dong_goi/`.
+- **Lỗi tìm được khi thử gói:** (1) tắt rồi mở lại ngay thì ứng dụng nhảy sang cổng 8001, 8002 vì bước chọn cổng coi cổng có kết nối
+  cũ ở trạng thái TIME_WAIT là “bận” → bật `SO_REUSEADDR` giống uvicorn; (2) máy không có Internet thì trang tài liệu API `/docs`
+  trắng vì Swagger UI tải JS/CSS từ CDN → đóng kèm `swagger-ui-dist` 5.34.1 trong `backend/static/swagger-ui` (Apache 2.0), bỏ
+  `/redoc`. Cả hai có ca hồi quy trong `test_packaging.py`.
+- **Chưa kiểm chứng trên máy thật:** file `.bat` (Windows) và `.command` (macOS) – máy kiểm thử là Linux; nhóm chạy thử và đo
+  NFR-08 trên máy thành viên trước buổi 10.
+- **Kiểm tra cuối trước bảo vệ (27/11, không đổi mã ứng dụng):** bản sao mới tải từ GitHub – `pytest` 128/128, dựng giao diện,
+  chạy lại pipeline từ tệp gốc; đối chiếu số liệu độc lập 40/40 (bộ đầy đủ) và 39/39 (bộ mẫu); chạy thử 27/27, tích hợp 17/17 và
+  kiểm tra giao diện 20/20 bước trên cả hai bộ. Ghi nhận hạn chế L12: R5 bỏ trùng trên nội dung gốc nên còn 310 bản (0,08 %) chỉ khác
+  nhau ở khoảng trắng/thẻ HTML (chỉ số hài lòng 79,48 → 79,49 nếu bỏ) – biên bản trong `docs/test_report/buoi10_kiem_tra_cuoi/`.
+
+## 10. Thay đổi phiên bản 1.5.0 (buổi 8 – kiểm thử và tinh chỉnh)
 Nhóm kiểm thử ngoài luồng chính: 22 ca TC8, 22 file dữ liệu “xấu” (D01–D22), 40 lời gọi API với tham số biên/sai, 23 câu kiểm thử
 hành vi mô hình, đo thời gian 20 lần/API trên bộ đầy đủ (393.890 đánh giá). Tìm được 11 lỗi (B01–B11): đã sửa hết 4 lỗi mức Cao, 4 lỗi
 mức Trung bình và 3 lỗi Thấp; mỗi lỗi có ca kiểm thử hồi quy. Hợp đồng API 1.4.0 → 1.5.0: chỉ thêm mã lỗi, cảnh báo, trường tùy
@@ -152,7 +224,7 @@ chọn `low_confidence` và siết mẫu tháng – không đổi tên hay xóa 
   đếm giống máy chủ; nhãn “Độ tin cậy thấp”; chip tiếng Việt đổi thành “Tiếng Việt (ngoài phạm vi)”; tab Tổng quan ghi các chỉnh
   sửa tự động khi làm sạch.
 
-## 10. Thay đổi phiên bản 1.4.0 (sprint xây dựng 2 – buổi 7: tích hợp các mô-đun)
+## 11. Thay đổi phiên bản 1.4.0 (sprint xây dựng 2 – buổi 7: tích hợp các mô-đun)
 Hợp đồng API 1.3.0 → 1.4.0, chỉ thêm trường tùy chọn nên tương thích ngược; `docs/openapi.json` đã xuất lại. Nhóm chạy cả
 luồng trên bộ mẫu, đối chiếu cùng một con số trên mọi màn hình (`scripts/integration_check.py`): bản 1.3.0 khớp 13/17,
 lệch ở 4 chỗ dưới đây; bản 1.4.0 khớp 17/17.
@@ -172,7 +244,7 @@ lệch ở 4 chỗ dưới đây; bản 1.4.0 khớp 17/17.
 - **Kiểm tra tích hợp, quy trình Git (Dương Diễm My):** `scripts/integration_check.py` + `backend/tests/test_integration.py`;
   chuyển sang kho `CDTN2_01_Nhom2`, mỗi thành viên một nhánh (`CONTRIBUTING.md`, mẫu pull request).
 
-## 11. Thay đổi phiên bản 1.3.0 (sprint xây dựng 1 – buổi 6)
+## 12. Thay đổi phiên bản 1.3.0 (sprint xây dựng 1 – buổi 6)
 Hợp đồng API 1.2.0 → 1.3.0, chỉ thêm trường tùy chọn nên tương thích ngược; `docs/openapi.json` đã xuất lại.
 - **Trợ lý AI – kiểm tra độ đầy đủ của giải pháp (PB-19):** hành động Gemini trả về phải ≥ 8 từ, không kết thúc bằng từ nối
   (“và”, “của”, “dòng”…), chỉ số theo dõi ≥ 4 từ. Thiếu ý → gọi lại 1 lần kèm danh sách giải pháp cần viết lại (tối đa 3 lần gọi
@@ -193,7 +265,7 @@ Hợp đồng API 1.2.0 → 1.3.0, chỉ thêm trường tùy chọn nên tươn
 - **Kiểm thử chấp nhận FR Must** (`scripts/acceptance_test.py`, mục 6) và **CI GitHub Actions**; quy trình Git trong `CONTRIBUTING.md`;
   `.gitattributes` thống nhất ký tự xuống dòng giữa máy Windows và Linux.
 
-## 12. Thay đổi phiên bản 1.2.0 (sau buổi demo 5)
+## 13. Thay đổi phiên bản 1.2.0 (sau buổi demo 5)
 Hợp đồng API 1.1.0 → 1.2.0, chỉ bổ sung trường tùy chọn và bảng xuất mới nên tương thích ngược; `docs/openapi.json` đã xuất lại.
 - **Cảnh báo sản phẩm:** thêm trường `signal` – `decline` (điểm TB 3 tháng giảm ≥ 0,25 sao, tức “bị đánh giá thấp dần”) hoặc
   `negative` (điểm không giảm nhưng tỷ lệ tiêu cực cao kéo dài); lý do ghi rõ loại tín hiệu. Sắp theo mức rủi ro: trong cùng mức,
@@ -218,7 +290,7 @@ Hợp đồng API 1.1.0 → 1.2.0, chỉ bổ sung trường tùy chọn và b�
 - **Thời gian xử lý** tăng do có thêm kiểm tra theo thời gian: mẫu 100.000 dòng ≈ 2–3 phút, toàn bộ Reviews.csv ≈ 3–4 phút
   (đo trên máy chạy thử: 163 giây và 235 giây).
 
-## 13. Nhóm thực hiện
+## 14. Nhóm thực hiện
 | Thành viên | Nhánh | Phần phụ trách chính |
 |---|---|---|
 | Dương Diễm My (nhóm trưởng) | `diemmy` | EDA, làm sạch R1–R9, DataService/EdaService; quy trình Git; kiểm thử chấp nhận, kiểm tra tích hợp; README, demo |

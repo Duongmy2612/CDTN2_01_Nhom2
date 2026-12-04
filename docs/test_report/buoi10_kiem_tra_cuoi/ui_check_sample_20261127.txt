@@ -1,0 +1,24 @@
+ok  mở trang
+ok  tab Phân tích (EDA)
+ok  tab Mô hình ML
+ok  tab Tự nhập dự đoán
+ok  tab Sản phẩm & cảnh báo
+ok  tab Chủ đề phàn nàn
+ok  tab Dự báo
+ok  tab Trợ lý AI
+ok  tab Báo cáo
+ok  tab Tổng quan
+ok  EDA lọc Tiêu cực + 2011
+ok  dự đoán + mã sản phẩm
+ok  dự đoán câu tiếng Việt → thông báo rõ
+ok  sản phẩm: lọc Cao, mở chi tiết
+ok  chủ đề: mở một chủ đề
+ok  dự báo: từng sản phẩm
+ok  trợ lý AI: phân tích + chatbot
+ok  báo cáo: tải PDF + 6 CSV
+ok  trang đổi dữ liệu
+ok  trang /docs
+--- VẤN ĐỀ (2)
+HTTP 422 POST /api/predict
+console.error: Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)
+exit 0
