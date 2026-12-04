@@ -1,0 +1,121 @@
+# Đo thời gian cài đặt và khởi động bằng đúng file chạy dành cho người dùng (NFR-08 – cài đặt ≤ 15 phút)
+# trên máy Windows và macOS sạch của GitHub Actions: máy mới, chưa có .venv, node_modules, frontend/dist, pip không dùng bộ đệm.
+# Điều kiện giống hướng dẫn cài đặt: máy đã có Python 3.11 và Node.js 22 (README mục 1, HUONG_DAN_CAI_DAT.md).
+# Kết quả: ghi ở Summary của lượt chạy và ở chú thích (annotation) của từng job.
+name: Đo cài đặt (NFR-08)
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - run_app.py
+      - chay_ung_dung.*
+      - backend/requirements.txt
+      - frontend/package.json
+      - frontend/package-lock.json
+      - .github/workflows/do_cai_dat.yml
+
+jobs:
+  windows:
+    name: Windows – chay_ung_dung.bat
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Thông tin máy
+        shell: pwsh
+        run: |
+          $os = Get-CimInstance Win32_OperatingSystem; $cpu = Get-CimInstance Win32_Processor | Select-Object -First 1
+          $ram = [math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB, 1)
+          $info = "$($os.Caption) $($os.Version); $($cpu.NumberOfLogicalProcessors) CPU; RAM $ram GB; $(python --version); Node $(node --version)"
+          "MAY=$info" | Tee-Object -FilePath ket_qua.txt
+          "::notice title=Máy Windows::$info"
+      - name: Cài đặt – chay_ung_dung.bat --chi-cai-dat
+        shell: pwsh
+        env:
+          PIP_NO_CACHE_DIR: "1"
+        run: |
+          $sw = [Diagnostics.Stopwatch]::StartNew()
+          cmd /c "chay_ung_dung.bat --chi-cai-dat --khong-mo-trinh-duyet < NUL"
+          $sw.Stop(); $s = [math]::Round($sw.Elapsed.TotalSeconds, 1)
+          if (-not (Test-Path .venv\Scripts\python.exe) -or -not (Test-Path frontend\dist\index.html)) { throw "Cài đặt chưa xong" }
+          "CAI_DAT_GIAY=$s" | Tee-Object -FilePath ket_qua.txt -Append
+          "::notice title=Windows – cài đặt::chay_ung_dung.bat --chi-cai-dat: $s giây"
+      - name: Mở ứng dụng – chay_ung_dung.bat, đo đến khi sẵn sàng
+        shell: pwsh
+        run: |
+          $sw = [Diagnostics.Stopwatch]::StartNew()
+          $p = Start-Process cmd -ArgumentList '/c chay_ung_dung.bat --khong-mo-trinh-duyet < NUL > run.log 2>&1' -PassThru -WindowStyle Hidden
+          $h = $null
+          for ($i = 0; $i -lt 600; $i++) {
+            try { $h = Invoke-RestMethod http://127.0.0.1:8000/api/health -TimeoutSec 2; if ($h.status -eq 'ok') { break } } catch {}
+            Start-Sleep -Milliseconds 500
+          }
+          $sw.Stop(); $s = [math]::Round($sw.Elapsed.TotalSeconds, 1)
+          Get-Content run.log
+          if ($h.status -ne 'ok') { throw "Không sẵn sàng sau 5 phút" }
+          $ui = (Invoke-WebRequest http://127.0.0.1:8000/ -UseBasicParsing).StatusCode
+          $docs = (Invoke-WebRequest http://127.0.0.1:8000/docs -UseBasicParsing).StatusCode
+          "SAN_SANG_GIAY=$s; health=$($h.status) API $($h.version); / → $ui; /docs → $docs" | Tee-Object -FilePath ket_qua.txt -Append
+          "::notice title=Windows – sẵn sàng::$s giây; /api/health $($h.status); giao diện $ui; /docs $docs"
+          taskkill /PID $p.Id /T /F | Out-Null
+      - name: Tổng hợp
+        if: always()
+        shell: pwsh
+        run: Get-Content ket_qua.txt | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
+
+  macos:
+    name: macOS – chay_ung_dung.command
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Thông tin máy
+        run: |
+          info="macOS $(sw_vers -productVersion) $(uname -m); $(sysctl -n hw.ncpu) CPU; RAM $(( $(sysctl -n hw.memsize) / 1073741824 )) GB; $(python3 --version); Node $(node --version)"
+          echo "MAY=$info" | tee ket_qua.txt
+          echo "::notice title=Máy macOS::$info"
+      - name: Cài đặt – chay_ung_dung.command --chi-cai-dat
+        env:
+          PIP_NO_CACHE_DIR: "1"
+        run: |
+          t0=$(python3 -c 'import time; print(time.time())')
+          ./chay_ung_dung.command --chi-cai-dat --khong-mo-trinh-duyet < /dev/null || true   # dòng cuối của .command chờ Enter
+          s=$(python3 -c "import time; print(round(time.time() - $t0, 1))")
+          test -x .venv/bin/python && test -f frontend/dist/index.html || { echo "Cài đặt chưa xong"; exit 1; }
+          echo "CAI_DAT_GIAY=$s" | tee -a ket_qua.txt
+          echo "::notice title=macOS – cài đặt::chay_ung_dung.command --chi-cai-dat: $s giây"
+      - name: Mở ứng dụng – chay_ung_dung.command, đo đến khi sẵn sàng
+        run: |
+          t0=$(python3 -c 'import time; print(time.time())')
+          ./chay_ung_dung.command --khong-mo-trinh-duyet < /dev/null > run.log 2>&1 &
+          ok=""
+          for i in $(seq 1 600); do
+            if curl -fsS http://127.0.0.1:8000/api/health 2>/dev/null | grep -q '"status":"ok"'; then ok=1; break; fi
+            sleep 0.5
+          done
+          s=$(python3 -c "import time; print(round(time.time() - $t0, 1))")
+          cat run.log
+          [ -n "$ok" ] || { echo "Không sẵn sàng sau 5 phút"; exit 1; }
+          ver=$(curl -fsS http://127.0.0.1:8000/api/health | python3 -c 'import json,sys; print(json.load(sys.stdin)["version"])')
+          ui=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/)
+          docs=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/docs)
+          echo "SAN_SANG_GIAY=$s; health=ok API $ver; / → $ui; /docs → $docs" | tee -a ket_qua.txt
+          echo "::notice title=macOS – sẵn sàng::$s giây; /api/health ok; giao diện $ui; /docs $docs"
+          pkill -f run_app.py || true
+      - name: Tổng hợp
+        if: always()
+        run: cat ket_qua.txt >> "$GITHUB_STEP_SUMMARY"
