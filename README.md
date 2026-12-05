@@ -204,8 +204,8 @@ Hợp đồng API giữ nguyên 1.5.0 (không đổi API nào); bản 1.5.1 ch�
   ≥ 80 %, κ ≥ 0,6); cài từ mã nguồn GitHub trên máy của nhóm (Linux arm64 trên MacBook Pro): tải mã 2,3 giây, cài đặt 73,5 giây,
   sẵn sàng 3,6 giây – tổng 1,3 phút ≤ 15 phút. Biên bản `docs/test_report/buoi10_kiem_tra_cuoi/nfr08_nfr10_20261204.md`.
 - **NFR-08 trên Windows, macOS; NFR-06 đo tự động (05/12):** workflow `do_cai_dat.yml` chạy đúng file người dùng nhấp đúp trên máy
-  GitHub Actions sạch – `chay_ung_dung.bat` (Windows Server 2025) 1,3 phút, `chay_ung_dung.command` (macOS 26, Apple Silicon)
-  1,6 phút; kịch bản `scripts/nfr06_flow.js` đóng vai người dùng mới: tải file 100.000 đánh giá → Tổng quan → dự đoán trong
+  GitHub Actions sạch (2 lượt) – `chay_ung_dung.bat` (Windows Server 2025) 1,2 – 1,3 phút, `chay_ung_dung.command` (macOS 26,
+  Apple Silicon) 1,2 – 1,6 phút; kịch bản `scripts/nfr06_flow.js` đóng vai người dùng mới: tải file 100.000 đánh giá → Tổng quan → dự đoán trong
   2,8 phút, 6 thao tác. Biên bản `docs/test_report/buoi10_kiem_tra_cuoi/nfr06_nfr08_20261205.md`.
 
 ## 10. Thay đổi phiên bản 1.5.0 (buổi 8 – kiểm thử và tinh chỉnh)
